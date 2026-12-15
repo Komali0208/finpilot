@@ -71,7 +71,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     type: "SALARY",
     institution: "Kaveri Bank (fictional)",
     openingBalancePaise: 38_450_00,
-    color: "#1E3A8A",
+    color: "#2F5FB8",
   },
   {
     key: "savings",
@@ -87,7 +87,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     type: "CASH",
     institution: "Cash in hand",
     openingBalancePaise: 2_400_00,
-    color: "#D97706",
+    color: "#E0A100",
   },
 ];
 

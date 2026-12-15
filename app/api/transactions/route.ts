@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { authed, readJson, searchParamsObject } from "@/lib/api";
 import { createEntry, listTransactions } from "@/lib/data/transactions";
 import { withUser } from "@/lib/database";
-import { transactionInput, transactionQuery } from "@/lib/validation/schemas";
+import { getTransactionQuery } from "@/lib/page-filters";
+import { transactionInput } from "@/lib/validation/schemas";
 
 export const GET = authed(async (req, { user }) => {
-  const query = transactionQuery.parse(searchParamsObject(req));
+  const query = await getTransactionQuery(searchParamsObject(req));
   const page = await withUser(user.id, (tx) => listTransactions(tx, query));
   return NextResponse.json(page);
 });

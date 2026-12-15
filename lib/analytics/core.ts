@@ -283,7 +283,9 @@ export interface Spike {
  * Category-months whose net spend is well above that category's typical month
  * in the selected period. Baseline = median of the category's other months
  * (median, so one spike does not hide another). Flagged when spend is at least
- * 1.5× the baseline and at least ₹1,500 above it. Needs three months of data.
+ * 1.5× the baseline and at least ₹1,500 above it. Categories without a regular
+ * monthly baseline (median under ₹500, e.g. occasional travel) are skipped, since
+ * any month with spending would look "unusual". Needs three months of data.
  */
 export function spendingSpikes(
   txns: readonly Txn[],
@@ -308,7 +310,7 @@ export function spendingSpikes(
       const amount = map.get(month) ?? 0;
       const others = months.filter((m) => m !== month).map((m) => map.get(m) ?? 0);
       const baseline = median(others);
-      if (amount >= baseline * 1.5 && amount - baseline >= 1_500_00 && amount > 0) {
+      if (baseline >= 500_00 && amount >= baseline * 1.5 && amount - baseline >= 1_500_00) {
         spikes.push({
           categoryId,
           name: names.get(categoryId) ?? "Uncategorised",
