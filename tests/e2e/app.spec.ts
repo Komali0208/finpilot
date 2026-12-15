@@ -140,31 +140,37 @@ test.describe("demo profile", () => {
     dialog = page.getByRole("dialog");
     await dialog.getByLabel("Amount (₹)").fill("2000");
     await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Transaction updated")).toBeVisible();
     await expect(page.getByRole("row", { name: /E2E concert tickets/ })).toContainText("−₹2,000.00");
 
     await page.getByRole("row", { name: /E2E concert tickets/ }).getByRole("button", { name: /Actions for/ }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByRole("row", { name: /E2E concert tickets/ })).toHaveCount(0);
+    // While the confirm dialog is open the table is hidden from role queries, so wait
+    // for the server-confirmed toast and the dialog to close before checking the row.
+    await expect(page.getByText("Transaction deleted")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("E2E concert tickets")).toHaveCount(0);
 
     // A transfer changes balances but not income or spending.
     await page.goto("/overview?range=this-month");
-    const income = await page.getByTestId("kpi-income").innerText();
-    const spend = await page.getByTestId("kpi-expenditure").innerText();
-    const total = await page.getByTestId("kpi-balance").innerText();
+    const income = await page.getByTestId("kpi-income").textContent();
+    const spend = await page.getByTestId("kpi-expenditure").textContent();
+    const total = await page.getByTestId("kpi-balance").textContent();
     await openDialog();
     dialog = page.getByRole("dialog");
     await dialog.getByRole("radio", { name: "Transfer" }).click();
     await dialog.getByLabel("Amount (₹)").fill("5000");
-    await dialog.getByLabel("Description").fill("E2E move to savings");
+    const transferName = `E2E move to savings ${Date.now()}`;
+    await dialog.getByLabel("Description").fill(transferName);
     await dialog.getByLabel("From account").selectOption({ label: "Salary Account" });
     await dialog.getByLabel("To account").selectOption({ label: "Savings Account" });
     await dialog.getByRole("button", { name: "Add transaction" }).click();
     await expect(page.getByText("Transaction added")).toBeVisible();
-    await expect(page.getByTestId("kpi-income")).toHaveText(income);
-    await expect(page.getByTestId("kpi-expenditure")).toHaveText(spend);
-    await expect(page.getByTestId("kpi-balance")).toHaveText(total);
-    await expect(page.getByText("E2E move to savings")).toBeVisible();
+    await expect(page.getByTestId("kpi-income")).toHaveText(income!);
+    await expect(page.getByTestId("kpi-expenditure")).toHaveText(spend!);
+    await expect(page.getByTestId("kpi-balance")).toHaveText(total!);
+    await expect(page.getByText(transferName)).toBeVisible();
   });
 
   test("search, sort, paginate and export CSV", async ({ page }) => {
