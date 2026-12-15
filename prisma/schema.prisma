@@ -1,0 +1,181 @@
+// FinPilot data model.
+//
+// The Prisma schema describes tables, keys and indexes. Everything Prisma
+// cannot express (CHECK constraints, row-level security policies, the
+// category-kind trigger, SECURITY DEFINER auth helpers and role grants) lives
+// in the hand-written SQL of prisma/migrations/*/migration.sql.
+//
+// Ownership: every financial row carries user_id, and foreign keys to accounts,
+// categories and transfers are composite (id, user_id). A row can therefore
+// only ever point at another row owned by the same user, even before RLS.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Restricted runtime role (finpilot_app): subject to RLS.
+  url       = env("DATABASE_URL")
+  // Owner role used only by `prisma migrate deploy`.
+  directUrl = env("MIGRATION_DATABASE_URL")
+}
+
+enum AccountType {
+  SALARY
+  SAVINGS
+  CURRENT
+  CASH
+  WALLET
+  CREDIT_CARD
+}
+
+enum CategoryKind {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  REFUND
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum PaymentMethod {
+  UPI
+  DEBIT_CARD
+  CREDIT_CARD
+  NET_BANKING
+  BANK_TRANSFER
+  AUTO_DEBIT
+  CASH
+  WALLET
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique @db.VarChar(254)
+  name         String   @db.VarChar(80)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  occupation   String?  @db.VarChar(80)
+  city         String?  @db.VarChar(80)
+  currency     String   @default("INR") @db.Char(3)
+  isDemo       Boolean  @default(false) @map("is_demo")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions     Session[]
+  accounts     Account[]
+  categories   Category[]
+  transactions Transaction[]
+  transfers    Transfer[]
+
+  @@map("users")
+}
+
+model Session {
+  // SHA-256 of the random session token. The raw token only lives in the
+  // user's HttpOnly cookie.
+  id        String   @id @db.Char(64)
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAgent String?  @map("user_agent") @db.VarChar(255)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Account {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  name           String      @db.VarChar(60)
+  type           AccountType
+  institution    String?     @db.VarChar(80)
+  openingBalance Decimal     @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  color          String      @default("#059669") @db.VarChar(7)
+  isArchived     Boolean     @default(false) @map("is_archived")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  transfersFrom Transfer[]    @relation("TransferFrom")
+  transfersTo   Transfer[]    @relation("TransferTo")
+
+  @@unique([id, userId])
+  @@unique([userId, name])
+  @@map("accounts")
+}
+
+model Category {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  name      String       @db.VarChar(40)
+  kind      CategoryKind
+  color     String       @default("#64748B") @db.VarChar(7)
+  icon      String       @default("circle") @db.VarChar(32)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([id, userId])
+  @@unique([userId, name, kind])
+  @@map("categories")
+}
+
+model Transfer {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  fromAccountId String   @map("from_account_id") @db.Uuid
+  toAccountId   String   @map("to_account_id") @db.Uuid
+  amount        Decimal  @db.Decimal(14, 2)
+  date          DateTime @db.Date
+  description   String   @db.VarChar(160)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromAccount  Account       @relation("TransferFrom", fields: [fromAccountId, userId], references: [id, userId], onDelete: NoAction)
+  toAccount    Account       @relation("TransferTo", fields: [toAccountId, userId], references: [id, userId], onDelete: NoAction)
+  transactions Transaction[]
+
+  @@unique([id, userId])
+  @@index([userId, date])
+  @@map("transfers")
+}
+
+model Transaction {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String          @map("user_id") @db.Uuid
+  accountId     String          @map("account_id") @db.Uuid
+  categoryId    String?         @map("category_id") @db.Uuid
+  transferId    String?         @map("transfer_id") @db.Uuid
+  type          TransactionType
+  amount        Decimal         @db.Decimal(14, 2)
+  date          DateTime        @db.Date
+  description   String          @db.VarChar(160)
+  paymentMethod PaymentMethod   @map("payment_method")
+  notes         String?         @db.VarChar(500)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account  Account   @relation(fields: [accountId, userId], references: [id, userId], onDelete: NoAction)
+  category Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: NoAction)
+  transfer Transfer? @relation(fields: [transferId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([userId, accountId, date])
+  @@index([userId, categoryId, date])
+  @@index([userId, type, date])
+  @@index([transferId])
+  @@map("transactions")
+}
