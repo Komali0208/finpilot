@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3410",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "prisma generate",
     "env:init": "node scripts/env-init.mjs",
     "db:setup-sql": "node scripts/db/render-setup.mjs",

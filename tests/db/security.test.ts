@@ -15,6 +15,7 @@ let aliceFood: string;
 
 beforeAll(async () => {
   db = appClient();
+  await db.$connect();
   alice = await makeUser(db, "Alice");
   bob = await makeUser(db, "Bob");
   aliceAccount = await makeAccount(db, alice.id, "Alice Savings", "1000");

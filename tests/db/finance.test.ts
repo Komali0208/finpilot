@@ -13,8 +13,9 @@ import { appClient, as, categoryId, makeAccount, makeUser } from "./helpers";
 const ANCHOR = "2026-12-15";
 let db: PrismaClient;
 
-beforeAll(() => {
+beforeAll(async () => {
   db = appClient();
+  await db.$connect();
 });
 afterAll(async () => {
   await db.$disconnect();
